@@ -79,6 +79,10 @@ _Avoid_: SSH detection, remote hostname detection, tmux environment detection
 The user-selected rule that decides whether Bridge Availability should be used for a given opener action.
 _Avoid_: automatic SSH guessing, hostname guessing
 
+**Local Mode**:
+A dashboard switch that makes the remote host carry out Open Requests on its own desktop, with its own opener rules, instead of sending them over the bridge. It overrides Bridge Policy and the fallback. Downloads and uploads still use the bridge.
+_Avoid_: fallback, offline mode
+
 **Target Picker**:
 The tmux-facing workflow that scans visible terminal text for possible opener targets and asks the user to choose one.
 _Avoid_: command launcher, fuzzy opener

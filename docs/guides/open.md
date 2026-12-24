@@ -56,6 +56,23 @@ tmux-opener-send localhost:8080
 tmux-opener-send http://127.0.0.1:8888/lab?token=abc
 ```
 
+## Local mode
+
+When you sit down at the host itself, switch on local mode: press <kbd>prefix</kbd> <kbd>O</kbd>, then <kbd>L</kbd>. Until you press <kbd>L</kbd> again, the same keys open targets on the host's own desktop. The button at the top right of the dashboard shows the current state.
+
+| Selection | Opens on the host |
+| --- | --- |
+| `https://…`, `http://localhost:8888/…` | The host's default browser, without a tunnel |
+| `path/to/file.py:42:7` | VS Code at line 42, column 7, with no Remote-SSH |
+| `path/to/folder` | A VS Code window for the folder |
+| A path with an [opener rule](opener-rules.md) | The host's PDF viewer or image viewer, or the inline viewer |
+
+- Local mode uses the host's own `~/.config/tmux-opener/settings.json`. The first time you switch it on, that file starts as a copy of your laptop's settings. After that, edit it on the dashboard's Openers page while local mode is on.
+- It needs a graphical session running on the host, but not in the shell that started tmux: a tmux server started over SSH works.
+- It applies to every pane and client of the tmux server, and lasts until that server stops. Put `set -g @tmux_opener_local_mode on` in `tmux.conf` to start with it on.
+- It takes precedence over `@tmux_opener_bridge_policy` and `@tmux_opener_fallback`.
+- Downloads and uploads still transfer to and from your laptop, so they still need the bridge.
+
 ## When there is no bridge
 
 The copy-mode key does not guess whether the pane is an SSH session. It pings the forwarded socket: if the client answers, the request crosses the bridge; otherwise tmux-opener falls back to the host's own opener (`open` or `xdg-open`). This makes the same keys work in local tmux.

@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from tmux_opener_common import default_socket_path, send_request
+from tmux_opener_common import default_socket_path, local_mode, send_request, set_local_mode, tmux_option
 
 
 STATUS_STATES = {
@@ -459,6 +459,26 @@ def _tabs(view: str) -> Line:
     return line + [("  tab to switch", "dim")]
 
 
+def _with_local_mode(line: Line, enabled: bool, width: int) -> Line:
+    """Put the local mode button at the right end of the tab row."""
+
+    button: Line = [(" L ", "key"), (" local mode: ON " if enabled else " local mode: off ", "tab-on" if enabled else "dim")]
+    room = width - 1 - len(plain(button))
+    if len(plain(line)) > room and line:
+        line = line[:-1]  # narrow popups drop the tab hint first
+    return _pad(line, room) + button
+
+
+def _with_local_mode_hint(line: Line, width: int) -> Line:
+    """Add the L shortcut after "q quit", unless that would cut off the line's message."""
+
+    hint = _hints([("L", "local mode")])[1:]
+    quit_key = next((index for index, segment in enumerate(line) if segment == ("q", "key")), None)
+    if quit_key is None or len(plain(line + hint).rstrip()) > width - 1:
+        return line
+    return line[: quit_key + 2] + hint + line[quit_key + 2 :]
+
+
 def _label(text: str) -> Segment:
     return (f" {text:<10}", "label")
 
@@ -467,6 +487,10 @@ def _summary_lines(snapshot: Mapping[str, object], ssh_host: str | None, pane: s
     client = snapshot.get("client_info")
     client = client if isinstance(client, Mapping) else {}
     lines: list[Line] = []
+    if snapshot.get("bridge_error"):
+        return [[_label("CLIENT"), (GLYPHS["wait"] + " not connected", "dim"),
+                 (": " + sanitize_terminal_text(snapshot["bridge_error"]), "dim")],
+                [_label(""), ("local mode opens targets on this host; transfers need the client", "dim")]]
     local_clients = snapshot.get("clients")
     if isinstance(local_clients, list):
         first = True
@@ -702,6 +726,9 @@ def dashboard_clients(snapshot: Mapping[str, object], socket_path: str | None) -
     info = snapshot.get("client_info")
     if not isinstance(info, dict):
         return []
+    if snapshot.get("bridge_error"):
+        return [{"host": "Desktop", "socket": socket_path or default_socket_path(), "online": False,
+                 "can_restart": False, "client_info": {}, "error": snapshot["bridge_error"]}]
     return [{"host": info.get("default_ssh_host") or "Desktop", "socket": socket_path or default_socket_path(),
              "online": True, "can_restart": snapshot.get("can_restart") is True, "client_info": info}]
 
@@ -897,13 +924,11 @@ def draw(screen: Any, lines: list[Line], styles: Mapping[str, int]) -> None:
     screen.refresh()
 
 
-def _display_error(screen: Any, message: str, styles: Mapping[str, int] | None = None) -> None:
-    _height, width = screen.getmaxyx()
-    lines = [_header("host dashboard", "", width), [],
+def _error_lines(message: str, width: int) -> list[Line]:
+    return [_header("host dashboard", "", width), [],
              [("  ERROR: ", "bad bold"), (sanitize_terminal_text(message), "bad")], [],
              [("  The desktop client did not answer. ", "dim")],
              _hints([("q", "quit"), ("any key", "retry")])]
-    draw(screen, lines, styles or {})
 
 
 def _local_settings_module():
@@ -944,6 +969,33 @@ def save_settings(settings: Mapping[str, object], socket_path: str | None, timeo
     response = send_request(socket_path or default_socket_path(), {"version": 1, "action": "set_settings", "settings": settings}, timeout)
     if response.get("ok") is not True:
         raise _status_error(response)
+
+
+def adopt_client_settings(socket_path: str | None, timeout: float) -> None:
+    """Start this host with the client's opener settings, unless it has its own."""
+
+    module = _local_settings_module()
+    if module.settings_path().exists():
+        return
+    try:
+        settings = dict(request_settings(socket_path, timeout, False)["settings"])  # type: ignore[call-overload]
+        if settings.get("pdf_viewer") not in module.available_pdf_viewers():
+            settings["pdf_viewer"] = "auto"
+        module.save(settings)
+    except (OSError, ValueError, StatusError):
+        return  # the defaults still work
+
+
+def switch_local_mode(enabled: bool, socket_path: str | None, timeout: float, local: bool) -> str:
+    try:
+        set_local_mode(enabled)
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise StatusError("tmux could not store the setting") from exc
+    if not enabled:
+        return "targets open over the bridge"
+    if not local:
+        adopt_client_settings(socket_path, timeout)
+    return f"targets open on {platform.node()}"
 
 
 def _prompt(screen: Any, label: str) -> str:
@@ -1048,10 +1100,19 @@ def run_live_dashboard(
     force_refresh = initial_snapshot is None
     next_refresh = time.monotonic() + REFRESH_SECONDS if initial_snapshot is not None else 0.0
     title = "desktop dashboard" if local else "host dashboard"
+    # A desktop dashboard may run in a tmux without the plugin, where the mode has no effect.
+    can_switch = bool(os.environ.get("TMUX")) and (not local or bool(tmux_option("@tmux_opener_dir")))
+    opens_here = local_mode()
+
+    def show(lines: list[Line]) -> None:
+        if can_switch and len(lines) > 1:
+            lines[1] = _with_local_mode(lines[1], opens_here, width)
+            lines[-1] = _with_local_mode_hint(lines[-1], width)
+        draw(screen, lines, styles)
 
     def load_settings() -> dict[str, object]:
         try:
-            return request_settings(socket_path, timeout, local)
+            return request_settings(socket_path, timeout, local or opens_here)
         except (OSError, ValueError, StatusError) as exc:
             return {"error": sanitize_terminal_text(exc) or "settings unavailable"}
 
@@ -1081,25 +1142,29 @@ def run_live_dashboard(
                 error = None
             except (OSError, ValueError, StatusError) as exc:
                 error = sanitize_terminal_text(exc) or "bridge unavailable"
+                if opens_here and not local:
+                    # Opening works without the client, so its absence is a detail.
+                    snapshot = {"client_info": {}, "hosts": [], "downloads": [], "bridge_error": error}
+                    error = None
 
         height, width = screen.getmaxyx()
         if error:
-            _display_error(screen, error, styles)
+            show(_error_lines(error, width))
         elif picker is not None:
-            draw(screen, render_bridge_picker(picker, title=title, ssh_config=ssh_config, width=width,
-                                              height=height, message=message), styles)
+            show(render_bridge_picker(picker, title=title, ssh_config=ssh_config, width=width,
+                                              height=height, message=message))
         elif view == "openers":
-            draw(screen, render_openers_view(settings_state, title=title, selected=opener_selected, width=width,
-                                             height=height, message=message), styles)
+            show(render_openers_view(settings_state, title=title, selected=opener_selected, width=width,
+                                             height=height, message=message))
         elif view == "clients" and snapshot is not None:
-            draw(screen, render_clients_view(dashboard_clients(snapshot, socket_path), title=title,
+            show(render_clients_view(dashboard_clients(snapshot, socket_path), title=title,
                                              selected=client_selected, width=width, height=height, message=message,
-                                             can_add=local), styles)
+                                             can_add=local))
         elif snapshot is not None:
             lines = render_transfers_view(snapshot, ssh_host=ssh_host, pane=pane, selected=selected, width=width,
                                           height=height, message=message)
             lines[0] = _header(title, f"{ssh_host + '  ' if ssh_host else ''}{time.strftime('%H:%M:%S')}", width)
-            draw(screen, lines, styles)
+            show(lines)
 
         key = screen.getch()
         if key < 0:
@@ -1120,8 +1185,8 @@ def run_live_dashboard(
                 if host.get("configured") is True:
                     message = f"{sanitize_terminal_text(host.get('host'))} already has a bridge"
                     continue
-                draw(screen, render_bridge_picker(picker, title=title, ssh_config=ssh_config, width=width, height=height,
-                                                  message=f"adding {sanitize_terminal_text(host.get('host'))}…"), styles)
+                show(render_bridge_picker(picker, title=title, ssh_config=ssh_config, width=width, height=height,
+                                                  message=f"adding {sanitize_terminal_text(host.get('host'))}…"))
                 try:
                     message = request_add_bridge(str(host.get("host")), ssh_config, state_dir, snippet_dir)
                     picker = None
@@ -1134,6 +1199,18 @@ def run_live_dashboard(
             continue
         if key in (ord("q"), ord("Q"), 27):
             return
+        if key == ord("L") and can_switch:
+            try:
+                message = switch_local_mode(not opens_here, socket_path, timeout, local)
+                opens_here = not opens_here
+            except (OSError, ValueError, StatusError) as exc:
+                message = f"local mode not changed: {sanitize_terminal_text(exc)}"
+            # Openers edits the settings that apply: this host's in local mode, else the client's.
+            opener_selected = 0
+            if view == "openers":
+                settings_state = load_settings()
+            force_refresh = True
+            continue
         if error:
             # Any key is an explicit recovery attempt while the bridge error
             # remains visible; q above is the only exit path.
@@ -1160,8 +1237,8 @@ def run_live_dashboard(
                 # Desktop: the selected client's bridged host. Host: this host's own install.
                 target = clients[client_selected]
                 name = sanitize_terminal_text(target.get("host")) if local else "this host"
-                draw(screen, render_clients_view(clients, title=title, selected=client_selected, width=width, height=height,
-                                                 message=f"updating tmux-opener on {name}…", can_add=local), styles)
+                show(render_clients_view(clients, title=title, selected=client_selected, width=width, height=height,
+                                                 message=f"updating tmux-opener on {name}…", can_add=local))
                 try:
                     message = request_plugin_update(target, local=local, ssh_config=ssh_config, state_dir=state_dir,
                                                     snippet_dir=snippet_dir)
@@ -1189,7 +1266,7 @@ def run_live_dashboard(
                                                         settings_state.get("available_pdf_viewers"))
                 if changed:
                     try:
-                        save_settings(edited, socket_path, timeout, local)
+                        save_settings(edited, socket_path, timeout, local or opens_here)
                         message = "saved"
                     except (OSError, ValueError, StatusError) as exc:
                         message = f"not saved: {sanitize_terminal_text(exc)}"

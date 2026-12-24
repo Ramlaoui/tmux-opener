@@ -360,32 +360,17 @@ end run'''
 
 
 def pdf_viewer(args: argparse.Namespace) -> str:
-    viewer = getattr(args, "pdf_viewer", None) or opener_settings.load()[0]["pdf_viewer"]
-    if viewer == "auto":
-        if platform.system() == "Linux" and shutil.which("zathura"):
-            return "zathura"
-        if platform.system() == "Darwin" and Path("/Applications/Skim.app").is_dir():
-            return "skim"
-        return "system"
-    return str(viewer)
+    return opener_settings.resolve_pdf_viewer(
+        getattr(args, "pdf_viewer", None) or opener_settings.load()[0]["pdf_viewer"])
 
 
 def open_local_copy(path: Path, args: argparse.Namespace) -> subprocess.Popen[bytes] | None:
-    viewer = pdf_viewer(args) if path.suffix.lower() == ".pdf" else "system"
-    if viewer == "zathura":
-        return launch_command(["zathura", str(path)], False, args.verbose, "PDF viewer")
-    if viewer == "skim":
-        return launch_command(["open", "-a", "Skim", str(path)], False, args.verbose, "PDF viewer")
-    if viewer == "sioyek":
-        executable = opener_settings.sioyek_executable()
-        if not executable:
-            raise RequestError("Sioyek is not installed")
-        return launch_command([executable, "--new-window", str(path)], False, args.verbose, "PDF viewer")
-    if viewer == "acrobat":
-        application = opener_settings.pdf_application("acrobat")
-        if application is None:
-            raise RequestError("Adobe Acrobat is not installed on this Mac")
-        return launch_command(["open", "-a", str(application), str(path)], False, args.verbose, "PDF viewer")
+    try:
+        command = opener_settings.viewer_command(path, pdf_viewer(args))
+    except ValueError as exc:
+        raise RequestError(str(exc)) from exc
+    if command is not None:
+        return launch_command(command, False, args.verbose, "PDF viewer")
     open_with_system(str(path), False, args.verbose)
     return None
 
@@ -491,14 +476,6 @@ def vscode_app_url(host: str, path: str) -> str:
     return f"vscode://vscode-remote/ssh-remote+{host_q}{path_q}"
 
 
-def vscode_window_flags(policy: str) -> list[str]:
-    if policy == "new":
-        return ["--new-window"]
-    if policy == "reuse":
-        return ["--reuse-window"]
-    raise RequestError("unsupported VS Code window policy")
-
-
 def open_vscode_remote(
     request: dict[str, object],
     allowed_hosts: set[str] | None,
@@ -518,26 +495,14 @@ def open_vscode_remote(
 
     code = shutil.which("code")
     if code:
-        remote_target = path
-        if target_type == "file" and isinstance(line, int):
-            remote_target = f"{remote_target}:{line}"
-            if isinstance(column, int):
-                remote_target = f"{remote_target}:{column}"
-
-        window_policy = folder_window if target_type == "folder" else file_window
-        window_flags = vscode_window_flags(window_policy)
-        goto_flags = ["--goto"] if target_type == "file" and isinstance(line, int) else []
-        command = [
-            code,
-            *window_flags,
-            *goto_flags,
-            "--remote",
-            vscode_remote_authority(host),
-        ]
-        if target_type == "file" and workspace_path:
-            command.extend([workspace_path, remote_target])
-        else:
-            command.append(remote_target)
+        try:
+            command = opener_settings.vscode_command(
+                code, path, target_type, line=line, column=column, workspace_path=workspace_path,
+                window=folder_window if target_type == "folder" else file_window,
+                remote=vscode_remote_authority(host),
+            )
+        except ValueError as exc:
+            raise RequestError(str(exc)) from exc
         launch_command(command, dry_run, verbose, command_label="code")
         return
 
