@@ -277,6 +277,12 @@ def test_the_shortcut_is_listed_with_the_others_on_every_tab(host) -> None:
     assert "L local mode" in run(host, [])[-1].splitlines()[-1]
 
 
+@pytest.mark.parametrize("length", range(1, 27))  # longer names do not fit even without the shortcut
+def test_the_shortcut_never_cuts_off_the_message(host, monkeypatch: pytest.MonkeyPatch, length: int) -> None:
+    monkeypatch.setattr(host.platform, "node", lambda: "h" * length)
+    assert run(host, [ord("L")])[-1].endswith(f"targets open on {'h' * length}")
+
+
 def test_first_switch_copies_the_clients_openers_and_keeps_later_edits(host) -> None:
     module = host._local_settings_module()
     run(host, [ord("L")])

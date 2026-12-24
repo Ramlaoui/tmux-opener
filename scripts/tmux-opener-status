@@ -474,9 +474,10 @@ def _with_local_mode_hint(line: Line, width: int) -> Line:
 
     hint = _hints([("L", "local mode")])[1:]
     quit_key = next((index for index, segment in enumerate(line) if segment == ("q", "key")), None)
-    if quit_key is None or len(plain(line + hint).rstrip()) > width - 1:
+    if quit_key is None:
         return line
-    return line[: quit_key + 2] + hint + line[quit_key + 2 :]
+    longer = line[: quit_key + 2] + hint + line[quit_key + 2 :]
+    return longer if len(plain(longer).rstrip()) <= width - 1 else line
 
 
 def _label(text: str) -> Segment:
