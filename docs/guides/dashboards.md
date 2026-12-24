@@ -21,6 +21,7 @@ Press <kbd>prefix</kbd> <kbd>O</kbd> (capital O) to open the live dashboard in a
 | <kbd>r</kbd> | Retry a failed, cancelled or interrupted transfer; in Clients, restart the selected client |
 | <kbd>R</kbd> | In Clients, restart all online clients shown |
 | <kbd>u</kbd> | In Clients, [update the plugin](#update-the-plugin) |
+| <kbd>L</kbd> | Switch [local mode](open.md#local-mode) on or off |
 | <kbd>q</kbd> | Close |
 
 The host dashboard reaches only the client behind its forwarded bridge. It shows that client's machine, user, OS and process, the current host and pane, and recent transfers with progress bars.
@@ -60,6 +61,6 @@ The laptop dashboards update the selected host by piping `scripts/tmux-opener-up
 
 ## Openers
 
-The Openers page edits the desktop's [opener rules](opener-rules.md), VS Code window policies, PDF viewer and download notifications.
+The Openers page edits the desktop's [opener rules](opener-rules.md), VS Code window policies, PDF viewer and download notifications. While [local mode](open.md#local-mode) is on, the host dashboard edits the host's own copy instead.
 
 <img class="demo" src="../assets/media/dashboard-openers.webp" alt="The Openers page with path rules and viewer settings" loading="lazy">

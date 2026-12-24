@@ -47,6 +47,7 @@ WRAPPER_PAIRS = {
 PATH_LEADING_PUNCTUATION = "\"'`([{<"
 PATH_TRAILING_PUNCTUATION = "\"'`)]}>.,;:"
 MAX_GLOB_FILES = 1000
+LOCAL_MODE_OPTION = "@tmux_opener_local_mode"
 IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tif", ".tiff"})
 PIXEL_SUFFIXES = IMAGE_SUFFIXES | {".pdf"}
 # Terminals that draw kitty graphics through tmux with Unicode placeholders.
@@ -64,6 +65,32 @@ def default_log_path() -> str:
     if value := os.environ.get("TMUX_OPENER_LOG"):
         return os.path.expanduser(value)
     return os.path.expanduser("~/.local/state/tmux-opener/sender.log")
+
+
+def tmux_option(name: str) -> str:
+    try:
+        result = subprocess.run(["tmux", "show-option", "-gqv", name], capture_output=True, text=True, check=False)
+    except OSError:
+        return ""
+    return result.stdout.strip()
+
+
+def local_mode() -> bool:
+    """Whether targets open on this host instead of crossing the bridge.
+
+    Read on every open, not baked into the key bindings, so the dashboard's
+    toggle applies at once.
+    """
+
+    value = os.environ.get("TMUX_OPENER_LOCAL_MODE")
+    if value is None:
+        value = tmux_option(LOCAL_MODE_OPTION) if os.environ.get("TMUX") else ""
+    return value.strip().lower() in {"on", "1", "true", "yes"}
+
+
+def set_local_mode(enabled: bool) -> None:
+    subprocess.run(["tmux", "set-option", "-g", LOCAL_MODE_OPTION, "on" if enabled else "off"],
+                   capture_output=True, text=True, check=True)
 
 
 def log_line(log_path: str | None, message: str) -> None:

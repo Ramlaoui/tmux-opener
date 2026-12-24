@@ -47,6 +47,7 @@ set -g @tmux_opener_dashboard_key 'O'
 | `@tmux_opener_fallback` | `auto` | `auto`, `local`, `command` or `none`; see [fallback](../guides/open.md#when-there-is-no-bridge) |
 | `@tmux_opener_fallback_command` | unset | Command run with the selection when the fallback is `command` |
 | `@tmux_opener_bridge_policy` | `always` | `always` tries the bridge, `local` never does, `ssh-client-only` only when the tmux environment has `SSH_CONNECTION` or `SSH_CLIENT` |
+| `@tmux_opener_local_mode` | `off` | `on` opens targets on the host itself; the dashboard's <kbd>L</kbd> key switches it. See [local mode](../guides/open.md#local-mode) |
 | `@tmux_opener_route_feedback` | `auto` | `auto` and `always` show the route used, `never` stays quiet |
 | `@tmux_opener_picker_history_lines` | visible pane | Scrollback lines the picker also scans |
 | `@tmux_opener_picker_prompt` | `open> ` | Picker prompt |
@@ -61,5 +62,6 @@ set -g @tmux_opener_dashboard_key 'O'
 | `~/.local/state/tmux-opener/HOST.log` | laptop | Client log |
 | `~/.config/tmux-opener/settings.json` | laptop | [Opener rules](../guides/opener-rules.md) |
 | `~/.cache/tmux-opener/partial/` | laptop | Resumable partial downloads |
+| `~/.config/tmux-opener/settings.json` | host | Opener rules for [local mode](../guides/open.md#local-mode) |
 | `/tmp/tmux-opener-$USER.sock` | host | Forwarded end of the bridge |
 | `~/.local/state/tmux-opener/sender.log` | host | Sender log |

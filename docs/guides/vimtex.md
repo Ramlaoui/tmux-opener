@@ -21,7 +21,7 @@ If the plugin lives elsewhere, use that checkout's absolute path. Compile-succes
 
 Connect with `tmux-opener ssh HOST`, open the `.tex` file in remote Neovim and press `\ll`. The first successful build opens the PDF locally; later builds refresh it in place. `\lv` opens it on demand.
 
-The adapter only changes VimTeX when the bridge is reachable and the client advertises PDF support. Without a bridge, or with an older client, your usual VimTeX viewer is left alone.
+The adapter only changes VimTeX when the bridge is reachable and the client advertises PDF support. Without a bridge, or with an older client, your usual VimTeX viewer is left alone. In [local mode](open.md#local-mode) the PDF opens in the host's own viewer.
 
 ## Viewers
 

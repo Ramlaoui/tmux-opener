@@ -1,4 +1,5 @@
-"""Desktop opener settings shared by every local client and dashboard.
+"""Desktop opener settings shared by every local client and dashboard, and by
+local mode, which applies this host's own copy.
 
 Settings select among fixed, client-owned behaviours.  They never contain
 commands, so a forwarded remote session that edits them cannot make the
@@ -71,6 +72,55 @@ def available_pdf_viewers() -> list[str]:
         or (viewer == "sioyek" and sioyek_executable())
         or pdf_application(viewer)
     )]
+
+
+def resolve_pdf_viewer(viewer: object) -> str:
+    if viewer != "auto":
+        return str(viewer)
+    if platform.system() == "Linux" and shutil.which("zathura"):
+        return "zathura"
+    if platform.system() == "Darwin" and Path("/Applications/Skim.app").is_dir():
+        return "skim"
+    return "system"
+
+
+def viewer_command(path: Path, viewer: object) -> list[str] | None:
+    """Command opening a file in its viewer, or None for the system opener."""
+
+    viewer = resolve_pdf_viewer(viewer) if path.suffix.lower() == ".pdf" else "system"
+    if viewer == "zathura":
+        return ["zathura", str(path)]
+    if viewer == "skim":
+        return ["open", "-a", "Skim", str(path)]
+    if viewer == "sioyek":
+        executable = sioyek_executable()
+        if not executable:
+            raise ValueError("Sioyek is not installed")
+        return [executable, "--new-window", str(path)]
+    if viewer == "acrobat":
+        application = pdf_application("acrobat")
+        if application is None:
+            raise ValueError("Adobe Acrobat is not installed on this Mac")
+        return ["open", "-a", str(application), str(path)]
+    return None
+
+
+def vscode_command(code: str, path: str, target_type: str, *, line: object = None, column: object = None,
+                   workspace_path: str | None = None, window: object = "new", remote: str | None = None) -> list[str]:
+    """`code` command for a file or folder, on this machine or an SSH remote."""
+
+    if window not in WINDOW_POLICIES:
+        raise ValueError("unsupported VS Code window policy")
+    command = [code, "--new-window" if window == "new" else "--reuse-window"]
+    target = path
+    if target_type == "file" and isinstance(line, int):
+        command.append("--goto")
+        target = f"{path}:{line}:{column}" if isinstance(column, int) else f"{path}:{line}"
+    if remote:
+        command += ["--remote", remote]
+    if target_type == "file" and workspace_path:
+        command.append(workspace_path)
+    return [*command, target]
 
 
 def settings_path() -> Path:

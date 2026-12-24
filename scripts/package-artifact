@@ -52,6 +52,8 @@ case "${kind}" in
       "scripts/tmux-opener-update"
       "scripts/tmux-opener-view"
       "scripts/tmux_opener_common.py"
+      "scripts/tmux_opener_local.py"
+      "lib/tmux_opener_settings.py"
       "integration/vimtex.lua"
     )
     executable_files=(

@@ -121,6 +121,7 @@ def test_python_entrypoints_compile() -> None:
         "scripts/tmux-opener-status",
         "scripts/tmux-opener-view",
         "scripts/tmux_opener_common.py",
+        "scripts/tmux_opener_local.py",
         "lib/tmux_opener_downloads.py",
         "lib/tmux_opener_dashboard.py",
         "lib/tmux_opener_settings.py",
@@ -194,6 +195,9 @@ def test_server_archive_contents(tmp_path: Path) -> None:
         "tmux-opener/scripts/tmux-opener-update",
         "tmux-opener/scripts/tmux-opener-view",
         "tmux-opener/scripts/tmux_opener_common.py",
+        "tmux-opener/scripts/tmux_opener_local.py",
+        "tmux-opener/lib",
+        "tmux-opener/lib/tmux_opener_settings.py",
         "tmux-opener/integration",
         "tmux-opener/integration/vimtex.lua",
     }

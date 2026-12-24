@@ -8,6 +8,8 @@ This archive contains only the remote tmux side of tmux-opener:
 - `scripts/tmux-opener-send`
 - `scripts/tmux-opener-status`
 - `scripts/tmux_opener_common.py`
+- `scripts/tmux_opener_local.py`
+- `lib/tmux_opener_settings.py`
 - `integration/vimtex.lua`
 
 It does not include the Local Opener Client or the SSH setup wrapper. Install
@@ -43,7 +45,8 @@ mode). Restarts preserve the client's options and native supervisor. Active
 transfers become interrupted and can be retried. A remote dashboard cannot
 restart other desktop clients. `u` fast-forwards this host's plugin, when it is
 a git checkout, to its tracked branch and reloads its tmux bindings
-(`scripts/tmux-opener-update`).
+(`scripts/tmux-opener-update`). `L` switches local mode, which opens targets on
+this host's own desktop instead of the client's (`@tmux_opener_local_mode`).
 
 The `--once` and `--json` modes are available for noninteractive checks:
 

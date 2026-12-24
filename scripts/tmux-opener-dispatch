@@ -25,11 +25,13 @@ from tmux_opener_common import (
     fallback_message,
     extract_target,
     is_open_url,
+    local_mode,
     log_line,
     resolve_path,
     send_request,
     show_inline,
 )
+from tmux_opener_local import LocalOpenError, open_locally
 
 
 def folder_size(root: str, files: list[str] | None) -> tuple[int, int]:
@@ -224,6 +226,25 @@ def upload(args: argparse.Namespace, log_path: str | None) -> int:
     return returncode
 
 
+def open_in_local_mode(args: argparse.Namespace, selection: str, log_path: str | None) -> int:
+    request = build_request(selection, args.cwd, None)
+    if request is None:
+        log_line(log_path, "reject: no opener target")
+        return fallback_message(None, "no opener target", "auto")
+    request["inline"] = bool(os.environ.get("TMUX") or sys.stdout.isatty())
+    try:
+        opener = open_locally(request)
+    except LocalOpenError as exc:
+        log_line(log_path, f"local mode failed: action={request['action']}")
+        tmux_message(str(exc))
+        return 1
+    log_line(log_path, f"local mode ok: action={request['action']}")
+    if opener == "tmux":
+        return show_inline(str(request["path"]), request.get("line"), args.cwd)
+    route_feedback(args, f"opened on {platform.node()} (local mode)")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("selection", nargs="?", help="text to open; defaults to stdin")
@@ -316,6 +337,9 @@ def main() -> int:
             return fallback_message(None, "no opener target", "auto")
         print(json.dumps(request, indent=2, sort_keys=True))
         return 0
+
+    if local_mode():
+        return open_in_local_mode(args, selection, log_path)
 
     if not bridge_allowed(args.bridge_policy):
         log_line(log_path, f"bridge skipped: policy={args.bridge_policy}; using fallback={args.fallback}")
